@@ -1,7 +1,7 @@
 #include "secure_comm.h"
 #include "audit_log.h"
 #include <string.h>
-#include <mbedtls/chachapoly.h>
+#include <psa/crypto.h>
 #include <zephyr/sys/printk.h>
 
 static const uint8_t session_key[32] = {
