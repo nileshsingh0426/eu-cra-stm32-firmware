@@ -27,6 +27,7 @@ jobs:
         run: |
           west init -l app
           west update --narrow -o=--depth=1
+          west sdk install -t arm-zephyr-eabi
           west spdx --init -d build
           west build -b nucleo_f401re app -d build
           west spdx -d build
