@@ -12,10 +12,10 @@ permissions:
   id-token: write
 
 jobs:
-  build-stm32-sbom-and-sign:
+  build-stm32-sbom-vex-and-sign:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/zephyrproject-rtos/zephyr-build:latest
+      image: ghcr.io/zephyrproject-rtos/ci:latest
       options: --user root
     steps:
       - name: Checkout STM32 firmware repository
@@ -24,20 +24,16 @@ jobs:
           path: app
 
       - name: Initialize Zephyr Workspace & Build STM32 Firmware with SPDX
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           west init -l app
           west update --narrow -o=--depth=1
-          python3 -c 'import urllib.request; urllib.request.urlretrieve("https://github.com", "sdk.tar.xz")'
-          tar xf sdk.tar.xz -C /opt
-          /opt/zephyr-sdk-0.16.8/setup.sh -t arm-zephyr-eabi -c
           west spdx --init -d build
           west build -b nucleo_f401re app -d build
           west spdx -d build
           cp build/zephyr/zephyr.bin ./stm32f401re-firmware.bin
           cp build/spdx/app.spdx ./stm32f401re-firmware.spdx
           cp app/vex.openvex.json ./vex.openvex.json
+
 
 
       - name: Install Sigstore Cosign
