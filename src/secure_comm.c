@@ -13,13 +13,25 @@ static const uint8_t session_key[32] = {
 
 static bool sec_comm_enabled = true;
 static uint64_t tx_replay_counter = 1;
+static psa_key_id_t aead_key_id = 0;
 
 int secure_comm_init(void)
 {
+    psa_crypto_init();
     sec_comm_enabled = true;
     tx_replay_counter = 1;
-    printk("[COMM] ChaCha20-Poly1305 AEAD secure transport active.\n");
-    return 0;
+
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_ENCRYPT);
+    psa_set_key_algorithm(&attr, PSA_ALG_CHACHA20_POLY1305);
+    psa_set_key_type(&attr, PSA_KEY_TYPE_CHACHA20);
+    psa_set_key_bits(&attr, 256);
+
+    psa_status_t status = psa_import_key(&attr, session_key, sizeof(session_key), &aead_key_id);
+    if (status == PSA_SUCCESS) {
+        printk("[COMM] PSA Crypto ChaCha20-Poly1305 AEAD transport active.\n");
+    }
+    return (status == PSA_SUCCESS) ? 0 : -1;
 }
 
 void secure_comm_set_enabled(bool enable)
@@ -52,18 +64,26 @@ int secure_comm_protect_payload(const uint8_t *in_data, size_t len, secure_frame
     memcpy(out_frame->nonce + 4, &tx_replay_counter, sizeof(uint64_t));
     tx_replay_counter++;
 
-    mbedtls_chachapoly_context ctx;
-    mbedtls_chachapoly_init(&ctx);
+    uint8_t combined_out[sizeof(out_frame->ciphertext) + SEC_COMM_TAG_LEN];
+    size_t combined_len = 0;
 
-    int ret = mbedtls_chachapoly_setkey(&ctx, session_key);
-    if (ret == 0) {
-        ret = mbedtls_chachapoly_encrypt_and_tag(
-            &ctx, len, out_frame->nonce, NULL, 0,
-            in_data, out_frame->ciphertext, out_frame->auth_tag
-        );
+    psa_status_t status = psa_aead_encrypt(
+        aead_key_id,
+        PSA_ALG_CHACHA20_POLY1305,
+        out_frame->nonce, SEC_COMM_NONCE_LEN,
+        NULL, 0,
+        in_data, len,
+        combined_out, sizeof(combined_out),
+        &combined_len
+    );
+
+    if (status == PSA_SUCCESS && combined_len == len + SEC_COMM_TAG_LEN) {
+        memcpy(out_frame->ciphertext, combined_out, len);
+        memcpy(out_frame->auth_tag, combined_out + len, SEC_COMM_TAG_LEN);
+        out_frame->encrypted = true;
+        return 0;
     }
 
-    mbedtls_chachapoly_free(&ctx);
-    out_frame->encrypted = (ret == 0);
-    return ret;
+    out_frame->encrypted = false;
+    return -2;
 }
