@@ -23,7 +23,7 @@ jobs:
         with:
           path: app
 
-      - name: Initialize Zephyr Workspace & Build STM32 Firmware with SPDX
+      - name: Initialize Zephyr Workspace & Build STM32 Firmware with Full SPDX
         run: |
           west init -l app
           west update --narrow -o=--depth=1
@@ -31,11 +31,18 @@ jobs:
           SDK_DIR=$(find /opt -name "Zephyr-sdkConfig.cmake" -printf '%h\n' | head -n 1)
           west spdx --init -d build
           west build -b nucleo_f401re app -d build -- -DZephyr-sdk_DIR="$SDK_DIR" -DCONFIG_BUILD_OUTPUT_META=y
-          west spdx -d build
+          west spdx -d build --include-sdk
           cp build/zephyr/zephyr.bin ./stm32f401re-firmware.bin
-          cp build/spdx/app.spdx ./stm32f401re-firmware.spdx
+          cat build/spdx/app.spdx build/spdx/zephyr.spdx build/spdx/modules-deps.spdx > ./stm32f401re-firmware-full.spdx
           cp app/vex.openvex.json ./vex.openvex.json
 
+      - name: Generate NTIA-Compliant CycloneDX SBOM via Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: stm32f401re-firmware.cdx.json
 
       - name: Install curl for Cosign
         run: apt-get update -qq && apt-get install -y -qq curl
@@ -43,8 +50,7 @@ jobs:
       - name: Install Sigstore Cosign
         uses: sigstore/cosign-installer@v3.7.0
 
-
-      - name: Sign STM32 Firmware & SPDX SBOM with Cosign
+      - name: Sign STM32 Binary, SPDX, CycloneDX & OpenVEX with Cosign
         env:
           COSIGN_YES: "true"
         run: |
@@ -52,10 +58,16 @@ jobs:
             --bundle stm32f401re-firmware.bin.bundle \
             stm32f401re-firmware.bin
           cosign sign-blob \
-            --bundle stm32f401re-firmware.spdx.bundle \
-            stm32f401re-firmware.spdx
+            --bundle stm32f401re-firmware-full.spdx.bundle \
+            stm32f401re-firmware-full.spdx
+          cosign sign-blob \
+            --bundle stm32f401re-firmware.cdx.json.bundle \
+            stm32f401re-firmware.cdx.json
+          cosign sign-blob \
+            --bundle vex.openvex.json.bundle \
+            vex.openvex.json
 
-      - name: Verify Signed Firmware & SPDX SBOM
+      - name: Verify All Signed STM32 Compliance Artifacts
         run: |
           cosign verify-blob \
             --bundle stm32f401re-firmware.bin.bundle \
@@ -63,20 +75,31 @@ jobs:
             --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
             stm32f401re-firmware.bin
           cosign verify-blob \
-            --bundle stm32f401re-firmware.spdx.bundle \
+            --bundle stm32f401re-firmware-full.spdx.bundle \
             --certificate-identity-regexp="nileshsingh0426/eu-cra-stm32-firmware" \
             --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
-            stm32f401re-firmware.spdx
+            stm32f401re-firmware-full.spdx
+          cosign verify-blob \
+            --bundle stm32f401re-firmware.cdx.json.bundle \
+            --certificate-identity-regexp="nileshsingh0426/eu-cra-stm32-firmware" \
+            --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
+            stm32f401re-firmware.cdx.json
+          cosign verify-blob \
+            --bundle vex.openvex.json.bundle \
+            --certificate-identity-regexp="nileshsingh0426/eu-cra-stm32-firmware" \
+            --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
+            vex.openvex.json
 
-      - name: Attach Signed STM32 Firmware, SBOM & VEX to Release
+      - name: Attach All 8 Signed STM32 Compliance Artifacts to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: |
             stm32f401re-firmware.bin
             stm32f401re-firmware.bin.bundle
-            stm32f401re-firmware.spdx
-            stm32f401re-firmware.spdx.bundle
+            stm32f401re-firmware-full.spdx
+            stm32f401re-firmware-full.spdx.bundle
+            stm32f401re-firmware.cdx.json
+            stm32f401re-firmware.cdx.json.bundle
             vex.openvex.json
             vex.openvex.json.bundle
-
