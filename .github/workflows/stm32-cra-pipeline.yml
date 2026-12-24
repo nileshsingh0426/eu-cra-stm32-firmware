@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/zephyrproject-rtos/zephyr-build:latest
+      options: --user root
     steps:
       - name: Checkout STM32 firmware repository
         uses: actions/checkout@v4
