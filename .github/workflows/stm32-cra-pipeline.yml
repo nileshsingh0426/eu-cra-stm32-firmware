@@ -68,7 +68,7 @@ jobs:
             --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
             stm32f401re-firmware.spdx
 
-      - name: Attach Signed STM32 Firmware & SBOM to Release
+      - name: Attach Signed STM32 Firmware, SBOM & VEX to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
@@ -77,3 +77,6 @@ jobs:
             stm32f401re-firmware.bin.bundle
             stm32f401re-firmware.spdx
             stm32f401re-firmware.spdx.bundle
+            vex.openvex.json
+            vex.openvex.json.bundle
+
