@@ -30,12 +30,11 @@ jobs:
           /opt/python/venv/bin/pip install -q --upgrade pyelftools
           SDK_DIR=$(find /opt -name "Zephyr-sdkConfig.cmake" -printf '%h\n' | head -n 1)
           west spdx --init -d build
-          west build -b nucleo_f401re app -d build -- -DZephyr-sdk_DIR="$SDK_DIR"
+          west build -b nucleo_f401re app -d build -- -DZephyr-sdk_DIR="$SDK_DIR" -DCONFIG_BUILD_OUTPUT_META=y
           west spdx -d build
           cp build/zephyr/zephyr.bin ./stm32f401re-firmware.bin
           cp build/spdx/app.spdx ./stm32f401re-firmware.spdx
           cp app/vex.openvex.json ./vex.openvex.json
-
 
 
       - name: Install Sigstore Cosign
