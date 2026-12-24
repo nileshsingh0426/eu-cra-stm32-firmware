@@ -6,8 +6,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/random/random.h>
 #include <zephyr/sys/printk.h>
-#include <mbedtls/md.h>
-#include <mbedtls/platform_util.h>
+#include <psa/crypto.h>
 
 #define LED0_NODE DT_ALIAS(led0)
 #define SW0_NODE  DT_ALIAS(sw0)
