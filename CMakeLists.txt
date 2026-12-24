@@ -14,3 +14,5 @@ target_sources(app PRIVATE
     src/cmd_parser.c
     src/uart_console.c
 )
+
+target_link_libraries(app PRIVATE mbedTLS)
