@@ -1,0 +1,70 @@
+name: STM32 Zephyr EU CRA Firmware Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  release:
+    types: [ published ]
+
+permissions:
+  contents: write
+  security-events: write
+  id-token: write
+
+jobs:
+  build-stm32-sbom-and-sign:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/zephyrproject-rtos/zephyr-build:latest
+    steps:
+      - name: Checkout STM32 firmware repository
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Initialize Zephyr Workspace & Build STM32 Firmware with SPDX
+        run: |
+          west init -l app
+          west update --narrow -o=--depth=1
+          west spdx --init -d build
+          west build -b nucleo_f401re app -d build
+          west spdx -d build
+          cp build/zephyr/zephyr.bin ./stm32f401re-firmware.bin
+          cp build/spdx/app.spdx ./stm32f401re-firmware.spdx
+
+      - name: Install Sigstore Cosign
+        uses: sigstore/cosign-installer@v3.7.0
+
+      - name: Sign STM32 Firmware & SPDX SBOM with Cosign
+        env:
+          COSIGN_YES: "true"
+        run: |
+          cosign sign-blob \
+            --bundle stm32f401re-firmware.bin.bundle \
+            stm32f401re-firmware.bin
+          cosign sign-blob \
+            --bundle stm32f401re-firmware.spdx.bundle \
+            stm32f401re-firmware.spdx
+
+      - name: Verify Signed Firmware & SPDX SBOM
+        run: |
+          cosign verify-blob \
+            --bundle stm32f401re-firmware.bin.bundle \
+            --certificate-identity-regexp="nileshsingh0426/eu-cra-stm32-firmware" \
+            --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
+            stm32f401re-firmware.bin
+          cosign verify-blob \
+            --bundle stm32f401re-firmware.spdx.bundle \
+            --certificate-identity-regexp="nileshsingh0426/eu-cra-stm32-firmware" \
+            --certificate-oidc-issuer-regexp="token\.actions\.githubusercontent\.com" \
+            stm32f401re-firmware.spdx
+
+      - name: Attach Signed STM32 Firmware & SBOM to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            stm32f401re-firmware.bin
+            stm32f401re-firmware.bin.bundle
+            stm32f401re-firmware.spdx
+            stm32f401re-firmware.spdx.bundle
