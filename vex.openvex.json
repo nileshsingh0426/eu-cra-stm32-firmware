@@ -1,0 +1,28 @@
+{
+  "@context": "https://openvex.dev",
+  "@id": "https://github.com",
+  "author": "Nilesh Singh (Embedded Security Engineering)",
+  "timestamp": "2026-12-24T17:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2024-28834",
+        "description": "MbedTLS X.509 certificate verification and TLS handshake parser vulnerability"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/nileshsingh0426/eu-cra-stm32-firmware@v1.0.0",
+          "subcomponents": [
+            {
+              "@id": "pkg:generic/mbedtls@3.6.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "X.509 and TLS modules are disabled in prj.conf; only PSA Crypto ChaCha20-Poly1305 AEAD and HMAC-SHA256 primitives are compiled into stm32f401re-firmware.bin."
+    }
+  ]
+}
