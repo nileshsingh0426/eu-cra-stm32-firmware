@@ -31,6 +31,7 @@ static uint8_t device_vault_key[32] = {
     0x0D, 0x58, 0xE6, 0x71, 0x2B, 0xA9, 0x14, 0xF0
 };
 
+static psa_key_id_t vault_key_id = 0;
 static const char *operator_master_pin = "CRA2026";
 
 static access_state_t state = {
@@ -41,6 +42,14 @@ static access_state_t state = {
     .auto_relock_at_ms = 0,
     .current_challenge = 0
 };
+
+static void secure_zeroize(void *buf, size_t len)
+{
+    volatile uint8_t *p = (volatile uint8_t *)buf;
+    while (len--) {
+        *p++ = 0;
+    }
+}
 
 static void set_lock_hardware(bool unlock)
 {
@@ -64,6 +73,15 @@ static void tamper_switch_isr(const struct device *dev, struct gpio_callback *cb
 
 int access_ctrl_init(void)
 {
+    psa_crypto_init();
+
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attr, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+    psa_set_key_type(&attr, PSA_KEY_TYPE_HMAC);
+    psa_set_key_bits(&attr, 256);
+    psa_import_key(&attr, device_vault_key, sizeof(device_vault_key), &vault_key_id);
+
 #if DT_NODE_HAS_STATUS_OKAY(LED0_NODE)
     if (gpio_is_ready_dt(&lock_actuator_led)) {
         gpio_pin_configure_dt(&lock_actuator_led, GPIO_OUTPUT_INACTIVE);
@@ -123,21 +141,24 @@ int access_ctrl_attempt_unlock(const char *provided_pin)
     }
 
     if (provided_pin != NULL && constant_time_str_eq(provided_pin, operator_master_pin)) {
-        uint8_t hmac_out[32];
-        mbedtls_md_context_t ctx;
-        mbedtls_md_init(&ctx);
-        mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-        mbedtls_md_hmac_starts(&ctx, device_vault_key, sizeof(device_vault_key));
-        mbedtls_md_hmac_update(&ctx, (const uint8_t *)&state.current_challenge, sizeof(uint32_t));
-        mbedtls_md_hmac_finish(&ctx, hmac_out);
-        mbedtls_md_free(&ctx);
+        uint8_t hmac_out[32] = {0};
+        size_t hmac_len = 0;
+        psa_mac_compute(
+            vault_key_id,
+            PSA_ALG_HMAC(PSA_ALG_SHA_256),
+            (const uint8_t *)&state.current_challenge,
+            sizeof(uint32_t),
+            hmac_out,
+            sizeof(hmac_out),
+            &hmac_len
+        );
 
         state.failed_attempts = 0;
         set_lock_hardware(true);
         state.auto_relock_at_ms = now + AUTO_RELOCK_MS;
         access_ctrl_new_challenge();
 
-        printk("[ACCESS] GRANTED: LD2 ON (5s) | HMAC[0..3]=%02x%02x%02x%02x\n",
+        printk("[ACCESS] GRANTED: LD2 ON (5s) | PSA-HMAC[0..3]=%02x%02x%02x%02x\n",
                hmac_out[0], hmac_out[1], hmac_out[2], hmac_out[3]);
         audit_log_record(AUDIT_EVT_ACCESS_GRANTED, 0xA1);
         return 0;
@@ -171,8 +192,10 @@ void access_ctrl_trigger_tamper(void)
     if (!state.tamper_tripped) {
         state.tamper_tripped = true;
         set_lock_hardware(false);
-        mbedtls_platform_zeroize(device_vault_key, sizeof(device_vault_key));
-        printk("[TAMPER] B1 INTRUSION DETECTED! Locked & vault keys zeroized!\n");
+        psa_destroy_key(vault_key_id);
+        vault_key_id = 0;
+        secure_zeroize(device_vault_key, sizeof(device_vault_key));
+        printk("[TAMPER] B1 INTRUSION DETECTED! Locked & PSA vault keys destroyed!\n");
         audit_log_record(AUDIT_EVT_TAMPER_ALERT, 0xFF);
     }
 }
