@@ -37,8 +37,12 @@ jobs:
           cp app/vex.openvex.json ./vex.openvex.json
 
 
+      - name: Install curl for Cosign
+        run: apt-get update -qq && apt-get install -y -qq curl
+
       - name: Install Sigstore Cosign
         uses: sigstore/cosign-installer@v3.7.0
+
 
       - name: Sign STM32 Firmware & SPDX SBOM with Cosign
         env:
